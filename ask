@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# ask <name> "question": get a second opinion from another AI model, working read-only in this folder.
+#   <name>: chatgpt | gpt | codex | openai            -> Codex, its default model
+#           an OpenAI model name: astra, sol, gpt-6.2-sol...  -> Codex with that model (newest match)
+#           claude | anthropic                          -> Claude Code, its default model
+#           opus | sonnet | haiku | fable | claude-...  -> Claude Code with that model
+#   "question" of - reads it from stdin. Prints the answer.
+set -u
+[ $# -eq 2 ] || { echo 'usage: ask <name> "question"   (question - reads stdin)' >&2; exit 2; }
+name=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+q=$2
+[ "$q" = - ] && q=$(cat)
+[ -n "$q" ] || { echo "ask: empty question" >&2; exit 2; }
+
+# One hop only: a model that was asked for a second opinion may not ask another (no loops).
+[ "${ASK_DEPTH:-0}" -ge 1 ] && { echo "ask: refusing a nested second opinion (ASK_DEPTH=$ASK_DEPTH)" >&2; exit 3; }
+export ASK_DEPTH=$(( ${ASK_DEPTH:-0} + 1 ))
+
+need() { command -v "$1" >/dev/null || { echo "ask: $1 not found. $2" >&2; exit 127; }; }
+
+case $name in
+  claude|anthropic) target=claude model= ;;
+  opus|sonnet|haiku|fable|claude-*) target=claude model=$name ;;
+  chatgpt|gpt|codex|openai) target=codex model= ;;
+  *) target=codex model=$name ;;
+esac
+
+if [ $target = claude ]; then
+  need claude "Install Claude Code, then sign in: claude auth login"
+  claude auth status >/dev/null 2>&1 || { echo "ask: Claude Code is not signed in. Run in a terminal: claude auth login" >&2; exit 4; }
+  args=(-p --no-session-persistence)
+  [ -n "$model" ] && args+=(--model "$model")
+  printf '%s' "$q" | claude "${args[@]}"
+  exit
+fi
+
+need codex "Install Codex (brew install codex), then sign in: codex login"
+codex login status >/dev/null 2>&1 || { echo "ask: Codex is not signed in. Run in a terminal: codex login" >&2; exit 4; }
+# Turn a short name (sol) into the newest model Codex knows (gpt-6.2-sol).
+cache="${CODEX_HOME:-$HOME/.codex}/models_cache.json"
+if [ -n "$model" ] && [ -s "$cache" ]; then
+  slugs=$(grep -oE '"slug" *: *"[^"]*"' "$cache" | sed 's/.*"\([^"]*\)"$/\1/' | sort -uV)
+  if ! printf '%s\n' "$slugs" | grep -Fqx -- "$model"; then
+    hit=$(printf '%s\n' "$slugs" | awk -v m="-$model" 'length($0) > length(m) && substr($0, length($0) - length(m) + 1) == m' | tail -1)
+    [ -n "$hit" ] || { echo "ask: no model called '$1'. Codex knows: $(echo $slugs)" >&2; exit 2; }
+    model=$hit
+  fi
+elif [ -n "$model" ] && [ "${model#*-}" = "$model" ]; then
+  echo "ask: can't tell which model '$1' is: Codex hasn't saved its model list yet. Run codex once, or give a full name like gpt-6.2-sol." >&2
+  exit 2
+fi
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+args=(--search exec --skip-git-repo-check --sandbox read-only -C "$PWD" -o "$tmp/reply")
+[ -n "$model" ] && args+=(-m "$model")
+printf '%s' "$q" | codex "${args[@]}" - > "$tmp/log" 2>&1
+code=$?
+if [ $code -eq 0 ] && [ -s "$tmp/reply" ]; then
+  cat "$tmp/reply"; echo
+else
+  echo "ask: codex failed (exit $code):" >&2
+  tail -15 "$tmp/log" >&2
+  exit $(( code ? code : 1 ))
+fi
