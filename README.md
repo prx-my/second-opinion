@@ -1,12 +1,27 @@
 # second-opinion
 
-A skill for **Claude Code** and **Codex** that lets each one ask the other for a second opinion. Say it the way you'd say it to a person:
+**Ask Codex or Claude for a second opinion, from inside the other one.**
 
-> Ask Sol whether this migration plan is safe.
-> Ask ChatGPT to review `src/auth.ts`.
-> Ask Opus if there's a simpler way to do this.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Works with Claude Code and Codex](https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex-8A2BE2)
+![macOS and Linux tested, Windows untested](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows%20(untested)-lightgrey)
 
-The other model reads the same folder (read-only), answers, and your agent shows you its answer next to its own view: where they agree, where they don't.
+A skill for **Claude Code** and **Codex** that lets each one ask the other. Say it the way you'd say it to a person:
+
+- *"Ask Sol whether this migration plan is safe."*
+- *"Ask ChatGPT to review `src/auth.ts`."*
+- *"Ask Opus if there's a simpler way to do this."*
+
+The other model reads the same folder (read-only) and answers. Your agent then shows you that answer next to its own view: where they agree, and where they don't.
+
+## Quick start
+
+```bash
+git clone https://github.com/prx-my/second-opinion
+bash second-opinion/install.sh
+```
+
+Then, in Claude Code or Codex: *"Ask Sol what it thinks of this plan."*
 
 ## Why
 
@@ -32,7 +47,7 @@ Short OpenAI names are matched against the model list Codex saves after its firs
 ## Install
 
 ```bash
-git clone <this repo> second-opinion
+git clone https://github.com/prx-my/second-opinion
 bash second-opinion/install.sh
 ```
 
