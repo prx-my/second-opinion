@@ -1,4 +1,4 @@
-<img src="assets/hero.png" alt="A satisfied doctor walks out while a second doctor spots a red fracture in an X-ray of computer code.">
+<img src="assets/banner.png" alt="A satisfied doctor walks out while a second doctor spots a red fracture in an X-ray of computer code.">
 
 # second-opinion
 
