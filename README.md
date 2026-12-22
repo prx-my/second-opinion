@@ -4,6 +4,10 @@
 
 Ask the other AI before you ship.
 
+https://github.com/user-attachments/assets/93b75282-8f12-49cd-bfff-2528a9e77869
+
+20 seconds, with sound. Fast cuts and some flashing.
+
 This is a free skill for Claude Code and Codex. Tell the one you're using to ask the other, the way you'd say it to a person:
 
 > Ask Sol whether this migration plan is safe.
