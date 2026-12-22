@@ -8,21 +8,29 @@ codex_home=${CODEX_HOME:-$HOME/.codex}
 # Codex on Windows sees C:\ paths; Git Bash gives /c/ ones. cygpath exists only on Windows.
 winpath() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
-for d in "$HOME/.claude/skills" "$codex_home/skills"; do
-  mkdir -p "$d"
-  if [ -e "$d/second-opinion" ] && [ ! -L "$d/second-opinion" ]; then
-    # Git Bash without symlink rights copies instead of linking: replace our own copy, nothing else.
-    grep -qx 'name: second-opinion' "$d/second-opinion/SKILL.md" 2>/dev/null || { echo "skip $d/second-opinion: a folder that isn't this skill is there. Move it and run again." >&2; continue; }
-    rm -rf "$d/second-opinion"
+claude_skill="$HOME/.claude/skills/second-opinion"
+codex_skill="$codex_home/skills/second-opinion"
+
+# Check both places first, so a name clash changes nothing and allows nothing.
+for t in "$claude_skill" "$codex_skill"; do
+  if [ -e "$t" ] && ! grep -qx 'name: second-opinion' "$t/SKILL.md" 2>/dev/null; then
+    echo "Stopped: $t is something else. Move it and run this again. Nothing was changed." >&2
+    exit 1
   fi
-  ln -sfn "$here" "$d/second-opinion"
-  echo "linked $d/second-opinion -> $here"
+done
+
+for t in "$claude_skill" "$codex_skill"; do
+  mkdir -p "$(dirname "$t")"
+  if [ "$t" -ef "$here" ]; then :  # already linked, or cloned right here
+  elif [ -d "$t" ] && [ ! -L "$t" ]; then cp "$here/SKILL.md" "$here/ask" "$t/"  # a copy: Git Bash makes these instead of links
+  else ln -sfn "$here" "$t"; fi
+  echo "installed $t"
 done
 
 mkdir -p "$codex_home/rules"
 cat > "$codex_home/rules/second-opinion.rules" <<EOF
 # second-opinion: only this script may run outside Codex's sandbox (so Codex can reach Claude's sign-in).
-prefix_rule(pattern=["bash", "$(winpath "$codex_home/skills/second-opinion/ask" | sed 's/\\/\\\\/g')"], decision="allow")
+prefix_rule(pattern=["bash", "$(winpath "$codex_skill/ask" | sed 's/\\/\\\\/g')"], decision="allow")
 prefix_rule(pattern=["bash", "$(winpath "$here/ask" | sed 's/\\/\\\\/g')"], decision="allow")
 EOF
 echo "wrote $codex_home/rules/second-opinion.rules"

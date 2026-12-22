@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tests ask against fake codex and claude. Run: bash test.sh
+# Tests ask and install.sh against fake codex and claude. Run: bash test.sh
 set -u
-ASK="$(cd "$(dirname "$0")" && pwd)/ask"
+HERE=$(cd "$(dirname "$0")" && pwd)
+ASK="$HERE/ask"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/codex"
 export PATH="$T/bin:/usr/bin:/bin" CODEX_HOME="$T/codex" CALLS="$T/calls"
@@ -45,6 +46,12 @@ check "opus goes to claude with model, stdin works" '[ "$out" = "claude:from std
 "$ASK" claude q >/dev/null
 check "claude has no model flag" '! grep -q -- "--model" "$CALLS"'
 
+check "claude gets only read and search tools, and no MCP servers" 'grep -q -- "--restricted --strict-mcp-config --tools Read,Grep,Glob,WebSearch " "$CALLS"'
+
+"$ASK" gpt-9-nova q >/dev/null 2>&1
+check "full name newer than the model list is passed through" 'grep -q -- "-m gpt-9-nova" "$CALLS"'
+check "codex saves no session" 'grep -q -- "--ephemeral" "$CALLS"'
+
 mv "$CODEX_HOME/models_cache.json" "$T/cache"
 "$ASK" sol q 2>/dev/null; code=$?
 check "short name without a model list fails clearly" '[ $code -eq 2 ]'
@@ -62,5 +69,25 @@ FAKE_SIGNED_OUT=1 "$ASK" opus q 2>"$T/err"; code=$?
 check "signed-out claude is caught before asking" '[ $code -eq 4 ] && grep -q "claude auth login" "$T/err"'
 "$ASK" codex "" 2>/dev/null; code=$?
 check "empty question is refused" '[ $code -eq 2 ]'
+
+mkdir "$T/nomktemp"; printf '#!/bin/sh\nexit 1\n' > "$T/nomktemp/mktemp"; chmod +x "$T/nomktemp/mktemp"; rm -f "$CALLS"
+PATH="$T/nomktemp:$PATH" "$ASK" codex q >/dev/null 2>&1; code=$?
+check "no temp folder: stops before asking" '[ $code -ne 0 ] && [ ! -e "$CALLS" ]'
+
+# install.sh, each time in an empty home folder.
+home() { H="$T/$1"; C="$H/.claude/skills/second-opinion"; X="$H/.codex/skills/second-opinion"; R="$H/.codex/rules/second-opinion.rules"; mkdir -p "$H/.claude/skills" "$H/.codex/skills"; }
+install() { HOME="$H" CODEX_HOME="$H/.codex" bash "$1/install.sh" >"$T/out" 2>&1; }
+
+home fresh; install "$HERE"; install "$HERE"; code=$?
+check "install links both and can run twice" '[ $code -eq 0 ] && [ "$C/ask" -ef "$ASK" ] && [ "$X/ask" -ef "$ASK" ] && grep -q "$X/ask" "$R"'
+
+home clash; mkdir "$X"; echo mine > "$X/ask"; install "$HERE"; code=$?
+check "another skill with this name: nothing installed or allowed" '[ $code -ne 0 ] && [ "$(cat "$X/ask")" = mine ] && [ ! -e "$C" ] && [ ! -e "$R" ]'
+
+home inside; mkdir "$C"; cp "$HERE/ask" "$HERE/SKILL.md" "$HERE/install.sh" "$C/"; install "$C"; code=$?
+check "cloned straight into the skills folder: clone survives" '[ $code -eq 0 ] && [ -f "$C/install.sh" ] && [ "$X/ask" -ef "$C/ask" ]'
+
+home copy; mkdir "$C"; cp "$HERE/SKILL.md" "$C/"; echo old > "$C/ask"; echo keep > "$C/notes.txt"; install "$HERE"
+check "copied install is updated without deleting anything" 'cmp -s "$C/ask" "$ASK" && [ -f "$C/notes.txt" ]'
 
 [ $fails -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

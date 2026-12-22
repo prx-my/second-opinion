@@ -28,7 +28,8 @@ esac
 if [ $target = claude ]; then
   need claude "Install Claude Code, then sign in: claude auth login"
   claude auth status >/dev/null 2>&1 || { echo "ask: Claude Code is not signed in. Run in a terminal: claude auth login" >&2; exit 4; }
-  args=(-p --no-session-persistence)
+  # Read-only whatever the user's settings allow: no write or shell tools, hooks or MCP servers.
+  args=(-p --no-session-persistence --restricted --strict-mcp-config --tools Read,Grep,Glob,WebSearch)
   [ -n "$model" ] && args+=(--model "$model")
   printf '%s' "$q" | claude "${args[@]}"
   exit
@@ -36,9 +37,9 @@ fi
 
 need codex "Install Codex (brew install codex), then sign in: codex login"
 codex login status >/dev/null 2>&1 || { echo "ask: Codex is not signed in. Run in a terminal: codex login" >&2; exit 4; }
-# Turn a short name (sol) into the newest model Codex knows (gpt-6.2-sol).
+# Turn a short name (sol) into the newest model Codex knows (gpt-6.2-sol). Full gpt-... names go through as they are.
 cache="${CODEX_HOME:-$HOME/.codex}/models_cache.json"
-if [ -n "$model" ] && [ -s "$cache" ]; then
+if [ -n "$model" ] && [ "${model#gpt-}" = "$model" ] && [ -s "$cache" ]; then
   slugs=$(grep -oE '"slug" *: *"[^"]*"' "$cache" | sed 's/.*"\([^"]*\)"$/\1/' | sort -uV)
   if ! printf '%s\n' "$slugs" | grep -Fqx -- "$model"; then
     hit=$(printf '%s\n' "$slugs" | awk -v m="-$model" 'length($0) > length(m) && substr($0, length($0) - length(m) + 1) == m' | tail -1)
@@ -50,8 +51,9 @@ elif [ -n "$model" ] && [ "${model#*-}" = "$model" ]; then
   exit 2
 fi
 
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-args=(--search exec --skip-git-repo-check --sandbox read-only -C "$PWD" -o "$tmp/reply")
+tmp=$(mktemp -d) || { echo "ask: can't create a temporary folder" >&2; exit 1; }
+trap 'rm -rf "$tmp"' EXIT
+args=(--search exec --ephemeral --skip-git-repo-check --sandbox read-only -C "$PWD" -o "$tmp/reply")
 [ -n "$model" ] && args+=(-m "$model")
 printf '%s' "$q" | codex "${args[@]}" - > "$tmp/log" 2>&1
 code=$?
